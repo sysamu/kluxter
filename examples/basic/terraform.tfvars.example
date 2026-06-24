@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars and fill in your values
+
+proxmox_api_url          = "https://proxmox.example.com:8006/api2/json"
+proxmox_api_token_id     = "terraform@pam!terraform"
+proxmox_api_token_secret = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+proxmox_host             = "proxmox.example.com"
+proxmox_password         = "your-root-password"
+
+ci_user            = "admin"
+ci_password        = "your-password"
+ci_ssh_key         = "ssh-rsa AAAAB3NzaC1yc2EAAAA... your-public-key"
+ci_ssh_private_key = "-----BEGIN OPENSSH PRIVATE KEY-----\nyour-key\n-----END OPENSSH PRIVATE KEY-----\n"
+
+# PowerDNS (optional)
+powerdns_server_url = "http://dns.example.com:8081"
+powerdns_api_key    = "your-api-key"
