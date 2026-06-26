@@ -1,0 +1,4 @@
+---
+# Name for the kubeconfig file and context (e.g. k8s-dev → ~/.kube/k8s-dev.yaml)
+kubeconfig_name: "{{ cluster_name | default('k8s-cluster') }}"
+kubeconfig_dest: "{{ lookup('env', 'HOME') }}/.kube/{{ kubeconfig_name }}.yaml"

@@ -1,0 +1,14 @@
+---
+# Global variables — copy to all.yml and fill in your values.
+
+# SSH user provisioned by cloud-init
+ansible_user: admin
+
+# K3s version (check https://github.com/k3s-io/k3s/releases)
+k3s_version: "v1.31.4+k3s1"
+
+# K3s install options applied to all nodes
+k3s_extra_args: ""
+
+# MetalLB IP range for LoadBalancer services (adjust to your network)
+# metallb_ip_range: "10.0.1.30-10.0.1.34"

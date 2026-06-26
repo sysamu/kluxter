@@ -1,0 +1,33 @@
+---
+- name: Decode kubeconfig from manager
+  set_fact:
+    kubeconfig_content: "{{ hostvars[k3s_first_manager]['k3s_kubeconfig_raw']['content'] | b64decode }}"
+
+- name: Replace localhost with manager IP in kubeconfig
+  set_fact:
+    kubeconfig_final: "{{ kubeconfig_content | regex_replace('127\\.0\\.0\\.1', k3s_server_ip) | regex_replace('default', kubeconfig_name) }}"
+
+- name: Ensure ~/.kube directory exists
+  file:
+    path: "{{ lookup('env', 'HOME') }}/.kube"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+
+- name: Write kubeconfig file
+  copy:
+    content: "{{ kubeconfig_final }}"
+    dest: "{{ kubeconfig_dest }}"
+    mode: "0600"
+  delegate_to: localhost
+  become: false
+
+- name: Show kubeconfig instructions
+  debug:
+    msg: |
+      Kubeconfig saved to: {{ kubeconfig_dest }}
+
+      To use this cluster:
+        export KUBECONFIG=~/.kube/config:{{ kubeconfig_dest }}
+        kubectl config use-context {{ kubeconfig_name }}

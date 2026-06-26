@@ -1,0 +1,39 @@
+---
+# ── Kluxter: Drain and remove nodes ──────────────────────────────────────────
+# Safely drains workers before removing them from the cluster.
+# Run BEFORE terraform destroy to avoid orphaned nodes.
+#
+# USAGE
+#   ansible-playbook playbooks/destroy.yml --limit k8s_dev
+
+- name: "Destroy — Drain workers"
+  hosts: "*_workers"
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Drain node
+      command: >
+        k3s kubectl drain {{ inventory_hostname }}
+        --ignore-daemonsets --delete-emptydir-data --force --timeout=120s
+      delegate_to: "{{ groups[cluster_name + '_managers'][0] }}"
+      ignore_errors: true
+
+    - name: Remove node from cluster
+      command: k3s kubectl delete node {{ inventory_hostname }}
+      delegate_to: "{{ groups[cluster_name + '_managers'][0] }}"
+      ignore_errors: true
+
+    - name: Uninstall K3s agent
+      command: /usr/local/bin/k3s-agent-uninstall.sh
+      ignore_errors: true
+
+- name: "Destroy — Remove servers"
+  hosts: "*_managers"
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Uninstall K3s server
+      command: /usr/local/bin/k3s-uninstall.sh
+      ignore_errors: true

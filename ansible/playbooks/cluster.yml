@@ -1,0 +1,124 @@
+---
+# ── Kluxter: Full K8s cluster bootstrap ──────────────────────────────────────
+# Bootstraps a complete K3s cluster from bare VMs.
+# Requires VMs already provisioned by Terraform (modules/cluster).
+#
+# USAGE
+#   ansible-playbook playbooks/cluster.yml --limit k8s_dev
+#
+# VARIABLES (set in group_vars or --extra-vars)
+#   cluster_name: name for kubeconfig context (e.g. k8s-dev)
+
+# ── Phase 1: OS bootstrap ───────────────────────────────────────────────────
+- name: "Phase 1 — Bootstrap OS"
+  hosts: all
+  become: true
+  gather_facts: true
+  serial: 1
+
+  roles:
+    - role: update
+
+# ── Phase 2: Init K3s servers (control plane) ───────────────────────────────
+- name: "Phase 2 — Init K3s servers"
+  hosts: "*_managers"
+  become: true
+  gather_facts: true
+  serial: 1
+
+  roles:
+    - role: k3s_server
+
+# ── Phase 3: Share token from first manager ─────────────────────────────────
+- name: "Phase 3 — Share join token"
+  hosts: "*_managers"
+  gather_facts: false
+  run_once: true
+
+  tasks:
+    - name: Set first manager facts for all hosts
+      set_fact:
+        k3s_first_manager: "{{ inventory_hostname }}"
+        k3s_server_ip: "{{ ansible_host }}"
+        k3s_token: "{{ k3s_node_token }}"
+      delegate_to: "{{ item }}"
+      delegate_facts: true
+      loop: "{{ groups['all'] }}"
+
+# ── Phase 4: Join workers ───────────────────────────────────────────────────
+- name: "Phase 4 — Join K3s workers"
+  hosts: "*_workers"
+  become: true
+  gather_facts: true
+  serial: 1
+
+  roles:
+    - role: k3s_agent
+
+# ── Phase 5: Verify cluster ────────────────────────────────────────────────
+- name: "Phase 5 — Verify cluster"
+  hosts: "*_managers"
+  become: true
+  gather_facts: false
+  run_once: true
+
+  tasks:
+    - name: Wait for all nodes to be Ready
+      shell: |
+        k3s kubectl get nodes --no-headers | grep -c 'Ready'
+      register: ready_count
+      retries: 30
+      delay: 10
+      until: ready_count.stdout | int == (groups[cluster_name + '_managers'] | length + groups[cluster_name + '_workers'] | length)
+      changed_when: false
+
+    - name: Show cluster status
+      command: k3s kubectl get nodes -o wide
+      register: cluster_status
+      changed_when: false
+
+    - name: Display nodes
+      debug:
+        msg: "{{ cluster_status.stdout_lines }}"
+
+# ── Phase 6: Fetch kubeconfig ──────────────────────────────────────────────
+- name: "Phase 6 — Fetch kubeconfig"
+  hosts: "*_managers"
+  gather_facts: false
+  run_once: true
+
+  roles:
+    - role: kubeconfig
+
+# ── Phase 7: Summary ──────────────────────────────────────────────────────
+- name: "Phase 7 — Summary"
+  hosts: "*_managers"
+  gather_facts: false
+  run_once: true
+
+  tasks:
+    - name: Print cluster summary
+      debug:
+        msg: |
+          ════════════════════════════════════════════
+           Kluxter cluster: {{ cluster_name }}
+          ════════════════════════════════════════════
+           K3s API:     https://{{ ansible_host }}:6443
+           Kubeconfig:  ~/.kube/{{ cluster_name }}.yaml
+
+           Managers:
+          {% for host in groups[cluster_name + '_managers'] %}
+             {{ host }} — {{ hostvars[host].ansible_host }}
+          {% endfor %}
+
+           Workers:
+          {% for host in groups[cluster_name + '_workers'] %}
+             {{ host }} — {{ hostvars[host].ansible_host }}
+          {% endfor %}
+          ════════════════════════════════════════════
+
+           Next steps:
+             export KUBECONFIG=~/.kube/config:~/.kube/{{ cluster_name }}.yaml
+             kubectl config use-context {{ cluster_name }}
+             kubectl get nodes
+          ════════════════════════════════════════════
